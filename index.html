@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#526b91">
+  <title>Everyday Memory</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="app-icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img class="brand-art" src="app-icon-192.png" alt=""><span>Everyday Memory</span></div>
+    <p>Your useful information, in one place.</p>
+  </header>
+  <main>
+    <section class="date-panel">
+      <div class="date-title"><img class="calendar-art" src="calendar-icon.png" alt="" aria-hidden="true"> <span>What is happening on this date?</span></div>
+      <div class="date-controls">
+        <input id="filterDate" type="date" aria-label="Choose a date to view memories">
+        <button class="secondary" id="todayBtn" type="button">Today</button>
+      </div>
+      <p class="date-hint">Choose a date to see only school events, reminders, and memories for that day.</p>
+    </section>
+    <section class="search-panel">
+      <input id="search" type="search" placeholder="Search saved memories… (carpenter, school, holiday)" aria-label="Search">
+      <div class="chips" id="categoryChips"></div>
+    </section>
+    <section class="quick">
+      <button class="primary" id="openSave">＋ Save something</button>
+      <button class="secondary" id="showAll">All memories</button>
+    </section>
+    <section class="backup-panel" aria-label="Backup and restore">
+      <button class="secondary" id="backupBtn" type="button">↓ Back up memories</button>
+      <button class="secondary" id="restoreBtn" type="button">↑ Restore backup</button>
+      <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+      <small>Backups include your saved notes and attached photos. Save a fresh backup regularly.</small>
+    </section>
+    <section class="backup-panel" id="backupPanel">
+      <details>
+        <summary>Backup &amp; Restore</summary>
+        <p>Save a copy of your memories, including attached photos, or restore a previous backup.</p>
+        <div class="backup-actions">
+          <button type="button" class="secondary" id="exportBackup">Download backup</button>
+          <label class="restore-label">Restore backup<input id="restoreBackupFile" type="file" accept="application/json,.json"></label>
+        </div>
+        <p id="backupStatus" class="backup-status" aria-live="polite"></p>
+      </details>
+    </section>
+    <section id="summary" class="summary"></section>
+    <section id="results" class="results"></section>
+  </main>
+
+  <dialog id="saveDialog">
+    <form id="saveForm" method="dialog">
+      <div class="dialog-head"><h2>Save a memory</h2><button type="button" class="icon-btn" id="closeDialog">✕</button></div>
+      <label>Title <input id="title" placeholder="e.g. Grill installer recommendation"></label>
+      <label>Paste message or add notes<textarea id="content" rows="5" placeholder="Paste the WhatsApp message, note, or details here…"></textarea></label>
+      <label>Event / relevant date (optional)<input id="eventDate" type="date"><small class="field-hint">When a date is mentioned in the pasted text, we may detect it automatically. You can change it here. This is separate from the date you saved the memory.</small></label>
+      <label>Website link (optional)<input id="url" type="url" placeholder="https://…"></label>
+      <label>Phone number (optional)<input id="phone" inputmode="tel" placeholder="Contact number"></label>
+      <label>Photos / screenshots (optional)<input id="image" type="file" accept="image/*" multiple><small class="field-hint">You can select several photos now, or add more when editing this memory.</small></label>
+      <div id="imagePreview" class="preview"></div>
+      <label>Category
+        <select id="category">
+          <option value="Auto-detect">Auto-detect</option>
+          <option>School</option><option>Home services</option><option>Contacts</option>
+          <option>Events</option><option>Holidays</option><option>Shopping</option>
+          <option>Links</option><option>General</option>
+        </select>
+      </label>
+      <div class="extraction" id="extraction"></div>
+      <div class="actions"><button type="button" class="secondary" id="previewExtract">Extract details</button><button type="submit" class="primary">Save memory</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="detailDialog">
+    <div id="detailBody"></div>
+    <div class="actions"><button id="editItem" class="secondary">Edit</button><button id="deleteItem" class="danger">Delete</button><button id="closeDetail" class="primary">Close</button></div>
+  </dialog>
+  <footer>Prototype 1 · Stored on this device/browser</footer>
+  <script src="app.js"></script>
+</body>
+</html>
