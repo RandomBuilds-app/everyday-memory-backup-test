@@ -31,24 +31,29 @@ test('save a memory with a photo, back it up, restore it, and display the photo'
   expect(backup.memories[0].imagesData).toHaveLength(1);
   expect(backup.memories[0].imagesData[0].data.length).toBeGreaterThan(20);
 
-  await page.evaluate(() => new Promise((resolve, reject) => {
+  // Close the app page first so its IndexedDB connection cannot block deletion.
+  const context = page.context();
+  await page.close();
+  const restorePage = await context.newPage();
+  await restorePage.goto('about:blank');
+  await restorePage.evaluate(() => new Promise((resolve, reject) => {
     const req = indexedDB.deleteDatabase('EverydayMemoryDB');
     req.onsuccess = resolve; req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error('Database deletion blocked'));
+    req.onblocked = () => reject(new Error('Database deletion blocked after closing app page'));
   }));
-  await page.reload();
-  await expect(page.locator('#summary')).toContainText('0 memories');
+  await restorePage.goto('http://127.0.0.1:4173/');
+  await expect(restorePage.locator('#summary')).toContainText('0 memories');
 
-  page.once('dialog', dialog => dialog.accept());
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.locator('#restoreBtn').click();
+  restorePage.once('dialog', dialog => dialog.accept());
+  const chooserPromise = restorePage.waitForEvent('filechooser');
+  await restorePage.locator('#restoreBtn').click();
   const chooser = await chooserPromise;
   await chooser.setFiles(backupPath);
 
-  await expect(page.locator('.memory')).toContainText('Browser backup test');
-  await expect(page.locator('.memory-photos img')).toHaveCount(1);
-  const imageSrc = await page.locator('.memory-photos img').first().getAttribute('src');
+  await expect(restorePage.locator('.memory')).toContainText('Browser backup test');
+  await expect(restorePage.locator('.memory-photos img')).toHaveCount(1);
+  const imageSrc = await restorePage.locator('.memory-photos img').first().getAttribute('src');
   expect(imageSrc).toMatch(/^blob:/);
-  await page.locator('.memory').click();
-  await expect(page.locator('#detailBody .detail-photos img')).toHaveCount(1);
+  await restorePage.locator('.memory').click();
+  await expect(restorePage.locator('#detailBody .detail-photos img')).toHaveCount(1);
 });
