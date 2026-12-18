@@ -58,3 +58,44 @@ test('save a memory with a photo, back it up, restore it, and display the photo'
   await restorePage.locator('.memory').click();
   await expect(restorePage.locator('#detailBody .detail-photos img')).toHaveCount(1);
 });
+
+test('restore a legacy backup with multiple photos while preserving existing memories', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/');
+
+  // Create an item that must remain untouched by the restore.
+  await page.locator('#openSave').click();
+  await page.locator('#title').fill('Keep this existing memory');
+  await page.locator('#content').fill('This memory must remain after restore.');
+  await page.locator('#category').selectOption('General');
+  await page.locator('#saveForm button[type="submit"]').click();
+  await expect(page.locator('.memory')).toContainText('Keep this existing memory');
+
+  // Build the older alternate backup format, with two photos stored as data URLs.
+  const photoPath = path.join(__dirname, 'fixture.png');
+  const photoDataUrl = 'data:image/png;base64,' + fs.readFileSync(photoPath).toString('base64');
+  const legacyBackup = {
+    app: 'Everyday Memory',
+    items: [{
+      title: 'Restored legacy memory',
+      content: 'This came from an older backup.',
+      category: 'General',
+      created: Date.now(),
+      images: [photoDataUrl, photoDataUrl]
+    }]
+  };
+  const backupPath = path.join(test.info().outputDir, 'legacy-backup.json');
+  fs.writeFileSync(backupPath, JSON.stringify(legacyBackup));
+
+  page.once('dialog', dialog => dialog.accept());
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.locator('#restoreBtn').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles(backupPath);
+
+  await expect(page.locator('.memory')).toContainText('Keep this existing memory');
+  await expect(page.locator('.memory')).toContainText('Restored legacy memory');
+  const restoredCard = page.locator('.memory').filter({ hasText: 'Restored legacy memory' });
+  await expect(restoredCard.locator('.memory-photos img')).toHaveCount(2);
+  await restoredCard.click();
+  await expect(page.locator('#detailBody .detail-photos img')).toHaveCount(2);
+});
