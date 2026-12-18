@@ -100,3 +100,43 @@ test('restore a legacy backup with multiple photos while preserving existing mem
   await restoredCard.click();
   await expect(page.locator('#detailBody .detail-photos img')).toHaveCount(2);
 });
+
+test('memories persist after reload and date, search, and category filters work together', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/');
+
+  async function saveMemory(title, content, category, eventDate) {
+    await page.locator('#openSave').click();
+    await page.locator('#title').fill(title);
+    await page.locator('#content').fill(content);
+    await page.locator('#category').selectOption(category);
+    await page.locator('#eventDate').fill(eventDate);
+    await page.locator('#saveForm button[type="submit"]').click();
+    await expect(page.locator('.memory').filter({ hasText: title })).toHaveCount(1);
+  }
+
+  await saveMemory('School football day', 'Bring Leon’s football shirt.', 'School', '2026-12-21');
+  await saveMemory('Plumber contact', 'Call the plumber about the kitchen tap.', 'Home services', '2026-12-22');
+
+  // Reload must retain both records and show all memories by default.
+  await page.reload();
+  await expect(page.locator('.memory')).toHaveCount(2);
+  await expect(page.locator('#summary')).toContainText('2 memories for All dates');
+
+  // Selecting a date should show only memories assigned to that event date.
+  await page.locator('#filterDate').fill('2026-12-21');
+  await expect(page.locator('.memory')).toHaveCount(1);
+  await expect(page.locator('.memory').first()).toContainText('School football day');
+
+  // Return to all memories, then verify free-text search.
+  await page.locator('#showAll').click();
+  await expect(page.locator('.memory')).toHaveCount(2);
+  await page.locator('#search').fill('kitchen tap');
+  await expect(page.locator('.memory')).toHaveCount(1);
+  await expect(page.locator('.memory').first()).toContainText('Plumber contact');
+
+  // Clear search and verify category filtering.
+  await page.locator('#search').fill('');
+  await page.locator('#categoryChips button[data-cat="School"]').click();
+  await expect(page.locator('.memory')).toHaveCount(1);
+  await expect(page.locator('.memory').first()).toContainText('School football day');
+});
