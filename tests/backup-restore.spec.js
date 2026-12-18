@@ -1,0 +1,54 @@
+const { test, expect } = require('@playwright/test');
+const path = require('path');
+const fs = require('fs');
+
+test('save a memory with a photo, back it up, restore it, and display the photo', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/');
+  await expect(page.locator('#summary')).toContainText('0 memories');
+
+  await page.locator('#openSave').click();
+  await page.locator('#title').fill('Browser backup test');
+  await page.locator('#content').fill('A sample memory with a photo');
+  await page.locator('#category').selectOption('General');
+
+  const photoPath = path.join(__dirname, 'fixture.png');
+  // A tiny valid PNG fixture is written by the workflow before the test.
+  await page.locator('#image').setInputFiles(photoPath);
+  await page.locator('#saveForm button[type="submit"]').click();
+  await expect(page.locator('.memory')).toContainText('Browser backup test');
+  await expect(page.locator('.memory-photos img')).toHaveCount(1);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#backupBtn').click()
+  ]);
+  const backupPath = path.join(test.info().outputDir, 'backup.json');
+  await download.saveAs(backupPath);
+  const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'));
+  expect(backup.format).toBe('everyday-memory-backup');
+  expect(backup.version).toBe(2);
+  expect(backup.memories).toHaveLength(1);
+  expect(backup.memories[0].imagesData).toHaveLength(1);
+  expect(backup.memories[0].imagesData[0].data.length).toBeGreaterThan(20);
+
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase('EverydayMemoryDB');
+    req.onsuccess = resolve; req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('Database deletion blocked'));
+  }));
+  await page.reload();
+  await expect(page.locator('#summary')).toContainText('0 memories');
+
+  page.once('dialog', dialog => dialog.accept());
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.locator('#restoreBtn').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles(backupPath);
+
+  await expect(page.locator('.memory')).toContainText('Browser backup test');
+  await expect(page.locator('.memory-photos img')).toHaveCount(1);
+  const imageSrc = await page.locator('.memory-photos img').first().getAttribute('src');
+  expect(imageSrc).toMatch(/^blob:/);
+  await page.locator('.memory').click();
+  await expect(page.locator('#detailBody .detail-photos img')).toHaveCount(1);
+});
