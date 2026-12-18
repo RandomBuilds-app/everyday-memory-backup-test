@@ -17,43 +17,65 @@ function parseRelevantDate(text, savedAt=new Date()){
 }
 function savedDateOf(x){return x.savedDate||localDateString(new Date(x.created||Date.now()))}
 function imagesOf(item){return Array.isArray(item.images)?item.images.filter(Boolean):(item.image?[item.image]:[])}
-// Backup and restore: exports all saved memories, including attached photo blobs.
-function blobToDataUrl(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}
-function dataUrlToBlob(dataUrl){const [meta,data]=dataUrl.split(',');const mime=(meta.match(/data:([^;]+)/)||[])[1]||'application/octet-stream';const binary=atob(data);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mime})}
-async function exportBackup(){
-  const items=await allItems();
-  const memories=[];
-  for(const item of items){
-    const copy={...item};
-    const photos=imagesOf(item);
-    copy.imagesData=[];
-    for(const photo of photos)copy.imagesData.push(await blobToDataUrl(photo));
-    delete copy.images;delete copy.image;
-    memories.push(copy);
+// Backup and restore: one versioned format, with compatibility for both earlier formats.
+function blobToBackup(blob){
+  return new Promise((resolve,reject)=>{
+    if(!blob){resolve(null);return;}
+    const reader=new FileReader();
+    reader.onload=()=>resolve({type:blob.type||'application/octet-stream',data:String(reader.result).split(',')[1]||''});
+    reader.onerror=()=>reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+function backupPhotoToBlob(value){
+  if(!value)return null;
+  if(value instanceof Blob)return value;
+  if(typeof value==='string'){
+    if(value.startsWith('data:'))return dataUrlToBlob(value);
+    return null;
   }
-  const backup={format:'everyday-memory-backup',version:1,exportedAt:new Date().toISOString(),memoryCount:memories.length,memories};
-  const blob=new Blob([JSON.stringify(backup)],{type:'application/json'});
-  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`everyday-memory-backup-${localDateString()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  if(typeof value==='object'&&typeof value.data==='string'){
+    const binary=atob(value.data),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    return new Blob([bytes],{type:value.type||'application/octet-stream'});
+  }
+  return null;
+}
+async function exportBackup(){
+  const items=await allItems(),memories=[];
+  for(const item of items){
+    const copy={...item};copy.imagesData=[];
+    for(const photo of imagesOf(item)){const packed=await blobToBackup(photo);if(packed)copy.imagesData.push(packed)}
+    delete copy.images;delete copy.image;delete copy.id;memories.push(copy);
+  }
+  const payload={format:'everyday-memory-backup',version:2,exportedAt:new Date().toISOString(),memoryCount:memories.length,memories};
+  const blob=new Blob([JSON.stringify(payload)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=`everyday-memory-backup-${localDateString()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
   alert(`Backup created with ${memories.length} ${memories.length===1?'memory':'memories'}. Keep this file somewhere safe.`);
 }
 async function restoreBackup(file){
   if(!file)return;
-  let backup;try{backup=JSON.parse(await file.text())}catch{alert('That file could not be read. Please choose an Everyday Memory backup JSON file.');return}
-  if(backup?.format!=='everyday-memory-backup'||!Array.isArray(backup.memories)){alert('This does not look like an Everyday Memory backup file.');return}
-  if(!confirm(`Add ${backup.memories.length} memories from this backup? Existing memories will be kept. Restoring the same backup more than once may create duplicates.`)){ $('restoreFile').value=''; return; }
-  const current=await allItems();
-  const currentIds=new Set(current.map(x=>String(x.id)));
-  const restored=[];
-  for(const saved of backup.memories){
-    const item={...saved};const data=saved.imagesData||[];delete item.imagesData;
-    const photos=data.map(dataUrlToBlob);item.images=photos;item.image=photos[0]||null;
-    if(item.id!=null&&currentIds.has(String(item.id))){delete item.id;}
-    await saveItem(item);restored.push(item);if(item.id!=null)currentIds.add(String(item.id));
+  let payload;try{payload=JSON.parse(await file.text())}catch{alert('That file could not be read. Please choose an Everyday Memory backup JSON file.');return}
+  let savedItems=null;
+  if(payload?.format==='everyday-memory-backup'&&Array.isArray(payload.memories))savedItems=payload.memories;
+  else if(payload?.app==='Everyday Memory'&&Array.isArray(payload.items))savedItems=payload.items;
+  if(!savedItems){alert('This does not look like a supported Everyday Memory backup file.');return}
+  if(!confirm(`Add ${savedItems.length} memories from this backup? Existing memories will be kept. Restoring the same backup more than once may create duplicates.`)){$('restoreFile').value='';return}
+  let restored=0;
+  for(const raw of savedItems){
+    const item={...raw};let values=[];
+    if(Array.isArray(raw.imagesData))values=raw.imagesData;
+    else if(Array.isArray(raw.images)&&raw.images.length)values=raw.images;
+    else if(raw.image)values=[raw.image];
+    const photos=values.map(backupPhotoToBlob).filter(Boolean);
+    delete item.id;delete item.imagesData;item.images=photos;item.image=photos[0]||null;
+    if(!item.savedDate)item.savedDate=savedDateOf(item);
+    if(!Number.isFinite(Number(item.created)))item.created=Date.now();
+    await saveItem(item);restored++;
   }
   $('restoreFile').value='';currentCategory='All';dateFilterEnabled=false;renderChips();await render();
-  alert(`Restore complete: ${restored.length} ${restored.length===1?'memory':'memories'} added. Existing memories were not deleted.`);
+  alert(`Restore complete: ${restored} ${restored===1?'memory':'memories'} added. Existing memories were kept.`);
 }
-
 function renderImagePreview(){const all=[...existingImages.map((file,i)=>({file,existing:true,index:i})),...pendingImages.map((file,i)=>({file,existing:false,index:i}))];$('imagePreview').innerHTML=all.map(x=>`<div class="preview-item"><img src="${URL.createObjectURL(x.file)}" alt="Photo preview"><button type="button" class="remove-photo" data-existing="${x.existing}" data-index="${x.index}" aria-label="Remove photo">✕</button></div>`).join('');$('imagePreview').querySelectorAll('.remove-photo').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.index);if(b.dataset.existing==='true')existingImages.splice(i,1);else pendingImages.splice(i,1);renderImagePreview()})}
 
 function allItems(){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readonly'),r=tx.objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result.sort((a,b)=>b.created-a.created));r.onerror=()=>reject(r.error)})}
@@ -76,64 +98,3 @@ async function openDetail(id){selectedId=id;const item=(await allItems()).find(x
 $('closeDetail').onclick=()=>$('detailDialog').close();$('deleteItem').onclick=async()=>{if(selectedId&&confirm('Delete this saved memory?')){await deleteItem(selectedId);$('detailDialog').close();render()}};$('editItem').onclick=async()=>{const item=(await allItems()).find(x=>x.id===selectedId);if(!item)return;$('detailDialog').close();$('saveDialog').showModal();$('title').value=item.title;$('content').value=item.content;$('url').value=item.url||'';$('phone').value=item.phone||'';$('category').value=item.category;$('eventDate').value=item.eventDate||'';existingImages=imagesOf(item).slice();pendingImages=[];renderImagePreview();const submit=standardSaveSubmit||$('saveForm').onsubmit;$('saveForm').onsubmit=async e=>{e.preventDefault();let cat=$('category').value;if(cat==='Auto-detect')cat=inferCategory($('content').value,$('url').value);const photos=[...existingImages,...pendingImages];await updateItem({...item,title:$('title').value,content:$('content').value,url:$('url').value,phone:$('phone').value,category:cat,eventDate:$('eventDate').value||parseRelevantDate($('content').value)||null,savedDate:item.savedDate||savedDateOf(item),images:photos,image:photos[0]||null,extracted:extract($('content').value)});$('saveDialog').close();clearForm();$('saveForm').onsubmit=submit;render()}};
 $('backupBtn').onclick=()=>exportBackup().catch(err=>{console.error(err);alert('Backup could not be created. Please try again.')});$('restoreBtn').onclick=()=>$('restoreFile').click();$('restoreFile').onchange=e=>restoreBackup(e.target.files?.[0]).catch(err=>{console.error(err);alert('Restore could not be completed. Your existing memories have not been intentionally deleted.')});
 (async()=>{db=await openDB();$('filterDate').value=localDateString();renderChips();render();if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});})();
-
-
-// Backup & Restore: photos are embedded in the JSON backup as base64 data.
-function blobToBackup(blob){
-  return new Promise((resolve,reject)=>{
-    if(!blob){resolve(null);return;}
-    const reader=new FileReader();
-    reader.onload=()=>resolve({type:blob.type||'application/octet-stream',data:String(reader.result).split(',')[1]||''});
-    reader.onerror=()=>reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-function backupToBlob(value){
-  if(!value||!value.data)return null;
-  const binary=atob(value.data),bytes=new Uint8Array(binary.length);
-  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-  return new Blob([bytes],{type:value.type||'application/octet-stream'});
-}
-async function exportBackup(){
-  const items=await allItems(),packed=[];
-  for(const item of items){
-    const copy={...item};
-    if(copy.image instanceof Blob)copy.image=await blobToBackup(copy.image);
-    if(Array.isArray(copy.images)){
-      const photos=[];
-      for(const photo of copy.images)photos.push(photo instanceof Blob?await blobToBackup(photo):photo);
-      copy.images=photos;
-    }
-    packed.push(copy);
-  }
-  const payload={app:'Everyday Memory',formatVersion:1,exportedAt:new Date().toISOString(),itemCount:packed.length,items:packed};
-  const blob=new Blob([JSON.stringify(payload)],{type:'application/json'});
-  const url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download=`everyday-memory-backup-${localDateString()}.json`;
-  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
-  $('backupStatus').textContent=`Backup created: ${packed.length} ${packed.length===1?'memory':'memories'}. Keep this file somewhere safe.`;
-}
-async function restoreBackup(file){
-  const payload=JSON.parse(await file.text());
-  if(payload.app!=='Everyday Memory'||!Array.isArray(payload.items))throw new Error('This does not look like an Everyday Memory backup.');
-  if(!confirm(`Restore ${payload.items.length} memories? Existing memories will be kept. Restored memories will be added as new entries.`))return;
-  let restored=0;
-  for(const raw of payload.items){
-    const item={...raw}; delete item.id;
-    if(item.image&&!(item.image instanceof Blob))item.image=backupToBlob(item.image);
-    if(Array.isArray(item.images))item.images=item.images.map(photo=>photo&&photo.data?backupToBlob(photo):photo);
-    await saveItem(item); restored++;
-  }
-  $('backupStatus').textContent=`Restore complete: ${restored} memories added. Existing memories were kept.`;
-  currentCategory='All';dateFilterEnabled=false;renderChips();render();
-}
-$('exportBackup').onclick=async()=>{
-  $('backupStatus').textContent='Creating your backup…';
-  try{await exportBackup()}catch(err){$('backupStatus').textContent='Backup failed: '+(err.message||'Please try again.')}
-};
-$('restoreBackupFile').onchange=async e=>{
-  const file=e.target.files[0];if(!file)return;
-  $('backupStatus').textContent='Checking backup file…';
-  try{await restoreBackup(file)}catch(err){$('backupStatus').textContent='Could not restore: '+(err.message||'Invalid backup file.')}
-  e.target.value='';
-};
