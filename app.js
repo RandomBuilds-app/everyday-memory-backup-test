@@ -27,6 +27,17 @@ function blobToBackup(blob){
     reader.readAsDataURL(blob);
   });
 }
+function dataUrlToBlob(dataUrl){
+  const match=String(dataUrl).match(/^data:([^;,]*)(;base64)?,(.*)$/s);
+  if(!match)throw new Error('Invalid photo data URL');
+  const mime=match[1]||'application/octet-stream';
+  if(match[2]){
+    const binary=atob(match[3]),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    return new Blob([bytes],{type:mime});
+  }
+  return new Blob([decodeURIComponent(match[3])],{type:mime});
+}
 function backupPhotoToBlob(value){
   if(!value)return null;
   if(value instanceof Blob)return value;
