@@ -83,6 +83,7 @@ test('restore a legacy backup with multiple photos while preserving existing mem
       images: [photoDataUrl, photoDataUrl]
     }]
   };
+  fs.mkdirSync(test.info().outputDir, { recursive: true });
   const backupPath = path.join(test.info().outputDir, 'legacy-backup.json');
   fs.writeFileSync(backupPath, JSON.stringify(legacyBackup));
 
