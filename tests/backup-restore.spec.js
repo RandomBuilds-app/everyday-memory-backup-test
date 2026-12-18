@@ -68,7 +68,7 @@ test('restore a legacy backup with multiple photos while preserving existing mem
   await page.locator('#content').fill('This memory must remain after restore.');
   await page.locator('#category').selectOption('General');
   await page.locator('#saveForm button[type="submit"]').click();
-  await expect(page.locator('.memory')).toContainText('Keep this existing memory');
+  await expect(page.locator('.memory').filter({ hasText: 'Keep this existing memory' })).toHaveCount(1);
 
   // Build the older alternate backup format, with two photos stored as data URLs.
   const photoPath = path.join(__dirname, 'fixture.png');
@@ -93,8 +93,8 @@ test('restore a legacy backup with multiple photos while preserving existing mem
   const chooser = await chooserPromise;
   await chooser.setFiles(backupPath);
 
-  await expect(page.locator('.memory')).toContainText('Keep this existing memory');
-  await expect(page.locator('.memory')).toContainText('Restored legacy memory');
+  await expect(page.locator('.memory').filter({ hasText: 'Keep this existing memory' })).toHaveCount(1);
+  await expect(page.locator('.memory').filter({ hasText: 'Restored legacy memory' })).toHaveCount(1);
   const restoredCard = page.locator('.memory').filter({ hasText: 'Restored legacy memory' });
   await expect(restoredCard.locator('.memory-photos img')).toHaveCount(2);
   await restoredCard.click();
