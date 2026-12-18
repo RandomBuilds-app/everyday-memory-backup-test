@@ -35,7 +35,8 @@ test('save a memory with a photo, back it up, restore it, and display the photo'
   const context = page.context();
   await page.close();
   const restorePage = await context.newPage();
-  await restorePage.goto('about:blank');
+  // Use a same-origin page without app scripts so IndexedDB remains accessible.
+  await restorePage.goto('http://127.0.0.1:4173/tests/blank.html');
   await restorePage.evaluate(() => new Promise((resolve, reject) => {
     const req = indexedDB.deleteDatabase('EverydayMemoryDB');
     req.onsuccess = resolve; req.onerror = () => reject(req.error);
