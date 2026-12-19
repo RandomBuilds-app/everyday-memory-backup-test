@@ -31,3 +31,5 @@ dialog{border:0;border-radius:20px;padding:20px;width:min(94vw,560px);max-height
 .restore-label{display:block;background:#e8edf5;color:var(--ink);border-radius:12px;padding:12px 15px;font-weight:650;cursor:pointer}
 .restore-label input{display:block;margin-top:8px;font-size:.78rem;font-weight:400;max-width:100%}
 .backup-status{overflow-wrap:anywhere}
+
+.drive-panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:13px 14px;margin:0 0 14px}.drive-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}.drive-heading span,.drive-note,.drive-status{font-size:.78rem;color:var(--muted)}.drive-actions{display:flex;gap:8px;flex-wrap:wrap}.drive-actions button{flex:1;min-width:120px;font-size:.86rem;padding:10px 11px}.drive-status{display:block;margin-top:10px;overflow-wrap:anywhere}.drive-status[data-state="error"]{color:#a33333}.drive-note{display:block;margin-top:7px;line-height:1.45}
