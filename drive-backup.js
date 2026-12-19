@@ -54,7 +54,7 @@
  }
  function queueAutoBackup(){if(!clientId())return;if(timer)clearTimeout(timer);timer=setTimeout(()=>backupNow(false).catch(()=>{}),1800)}
  async function connect(){
-  try{const t=await accessToken(true);if(!t)return;status('Google Drive connected. Creating your first backup…');setButton(true);await backupNow(false)}
+  try{const t=await accessToken(true);if(!t)return;status('Google Drive connected. Tap Back up now to upload this device’s memories.');setButton(true)}
   catch(e){status(e.message||'Could not connect Google Drive.',true)}
  }
  async function restore(){
