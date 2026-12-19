@@ -140,3 +140,36 @@ test('memories persist after reload and date, search, and category filters work 
   await expect(page.locator('.memory')).toHaveCount(1);
   await expect(page.locator('.memory').first()).toContainText('School football day');
 });
+
+
+test('restoring the same backup warns that it may create duplicates and keeps existing memories', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/');
+
+  const backup = {
+    format: 'everyday-memory-backup',
+    version: 2,
+    memories: [{
+      title: 'Duplicate warning test',
+      content: 'This record is used to verify the restore warning.',
+      category: 'General',
+      created: Date.now(),
+      imagesData: []
+    }]
+  };
+  fs.mkdirSync(test.info().outputDir, { recursive: true });
+  const backupPath = path.join(test.info().outputDir, 'duplicate-warning-backup.json');
+  fs.writeFileSync(backupPath, JSON.stringify(backup));
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    page.once('dialog', async dialog => {
+      expect(dialog.message()).toContain('Restoring the same backup more than once may create duplicates');
+      await dialog.accept();
+    });
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.locator('#restoreBtn').click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles(backupPath);
+    await expect(page.locator('.memory').filter({ hasText: 'Duplicate warning test' })).toHaveCount(attempt + 1);
+  }
+  await expect(page.locator('#summary')).toContainText('2 memories');
+});
