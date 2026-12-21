@@ -202,6 +202,8 @@ test('automatic Google Drive backup uploads saved memories and reports the last 
   });
 
   await page.goto('http://127.0.0.1:4173/');
+  await page.locator('#driveConnect').click();
+  await expect(page.locator('#driveStatus')).toContainText('Google Drive connected.');
   await page.locator('#openSave').click();
   await page.locator('#title').fill('Automatic cloud backup');
   await page.locator('#content').fill('This memory should be uploaded automatically.');
