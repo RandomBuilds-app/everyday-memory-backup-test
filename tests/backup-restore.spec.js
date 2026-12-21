@@ -173,3 +173,48 @@ test('restoring the same backup warns that it may create duplicates and keeps ex
   }
   await expect(page.locator('#summary')).toContainText('2 memories');
 });
+
+
+test('automatic Google Drive backup uploads saved memories and reports the last backup', async ({ browser }) => {
+  // Block the app service worker so Playwright can intercept mocked Google API requests.
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const uploads = [];
+  await page.addInitScript(() => {
+    localStorage.setItem('everydayMemoryGoogleClientId', 'test.apps.googleusercontent.com');
+    window.google = { accounts: { oauth2: {
+      initTokenClient: ({ callback }) => ({ requestAccessToken: () => callback({ access_token: 'test-token', expires_in: 3600 }) })
+    } } };
+  });
+  await page.route('https://www.googleapis.com/drive/v3/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/files') && request.method() === 'GET') {
+      const q = url.searchParams.get('q') || '';
+      if (q.includes('mimeType')) return route.fulfill({ json: { files: [{ id: 'folder-1' }] } });
+      return route.fulfill({ json: { files: [] } });
+    }
+    if (url.pathname.endsWith('/files') && request.method() === 'POST' && !url.pathname.includes('/upload/')) {
+      return route.fulfill({ json: { id: 'folder-1' } });
+    }
+    return route.fulfill({ status: 200, json: { id: 'backup-1', name: 'everyday-memory-backup.json', modifiedTime: '2026-12-21T04:00:00.000Z' } });
+  });
+  await page.route('https://www.googleapis.com/upload/drive/v3/files**', async route => {
+    uploads.push(route.request().postData() || '');
+    await route.fulfill({ status: 200, json: { id: 'backup-1', name: 'everyday-memory-backup.json', modifiedTime: '2026-12-21T04:00:00.000Z' } });
+  });
+
+  await page.goto('http://127.0.0.1:4173/');
+  await page.locator('#driveConnect').click();
+  await expect(page.locator('#driveStatus')).toContainText('Google Drive connected.');
+  await page.locator('#openSave').click();
+  await page.locator('#title').fill('Automatic cloud backup');
+  await page.locator('#content').fill('This memory should be uploaded automatically.');
+  await page.locator('#category').selectOption('General');
+  await page.locator('#saveForm button[type="submit"]').click();
+
+  await expect.poll(() => uploads.length, { timeout: 10000 }).toBe(1);
+  expect(uploads[0]).toContain('Automatic cloud backup');
+  await expect(page.locator('#driveStatus')).toContainText('Last cloud backup:');
+  await context.close();
+});
