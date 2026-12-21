@@ -175,7 +175,10 @@ test('restoring the same backup warns that it may create duplicates and keeps ex
 });
 
 
-test('automatic Google Drive backup uploads saved memories and reports the last backup', async ({ page }) => {
+test('automatic Google Drive backup uploads saved memories and reports the last backup', async ({ browser }) => {
+  // Block the app service worker so Playwright can intercept mocked Google API requests.
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
   const uploads = [];
   await page.addInitScript(() => {
     localStorage.setItem('everydayMemoryGoogleClientId', 'test.apps.googleusercontent.com');
@@ -213,4 +216,5 @@ test('automatic Google Drive backup uploads saved memories and reports the last 
   await expect.poll(() => uploads.length, { timeout: 10000 }).toBe(1);
   expect(uploads[0]).toContain('Automatic cloud backup');
   await expect(page.locator('#driveStatus')).toContainText('Last cloud backup:');
+  await context.close();
 });
